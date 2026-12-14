@@ -552,6 +552,21 @@ T["cases"]["text preview without a graphics protocol"] = function()
   eq(core.attach(buf, { sync = true }), false)
 end
 
+T["cases"]["text-only attach upgrades once a backend shows up"] = function()
+  -- slow DA1 reply (sixel): the first probe finds nothing, a late reply re-runs attach
+  local backend = require("inkmath.term.backend")
+  orig.backend = { get = backend.get, why = backend.why, detect = backend.detect }
+  backend.get = function() return nil end
+  backend.why = function() return "no supported terminal" end
+  local buf = setup_buf({ "a $x$ b" })
+  eq(core.attach(buf, { sync = true }), true)
+  eq(core.is_attached(buf), false) -- text preview only
+  backend.get, backend.why, backend.detect, orig.backend = orig.backend.get, orig.backend.why, orig.backend.detect, nil
+  backend.reset()
+  eq(core.attach(buf, { sync = true }), true)
+  eq(core.is_attached(buf), true) -- images now
+end
+
 T["cases"]["eviction keeps the preview image"] = function()
   local cursor = require("inkmath.view.cursor")
   local render = require("inkmath.render")

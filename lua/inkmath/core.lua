@@ -641,7 +641,10 @@ function M.attach(buf, opts)
   if buf == 0 then buf = vim.api.nvim_get_current_buf() end
   if attached[buf] then return true end
   if not vim.api.nvim_buf_is_valid(buf) then return false end
-  if text_only[buf] then return true end
+  if text_only[buf] then
+    if M._text_fallback(buf) then return true end
+    M.detach(buf) -- a backend showed up since (late DA1 reply, option change): attach for real
+  end
   if M._text_fallback(buf) then return M._attach_text(buf) end
   if not env.check() then return false end
   setup_globals()
