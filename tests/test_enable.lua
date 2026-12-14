@@ -54,6 +54,7 @@ T["policy"] = MiniTest.new_set({
         saved[i] = s[1][s[2]]
         s[1][s[2]] = s[3]
       end
+      require("inkmath.term.backend").reset() -- detection is memoized: forget what ran before the stubs
       reload_plugin()
       vim.g.inkmath_disable = nil
       c.reset()

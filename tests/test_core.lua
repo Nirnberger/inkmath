@@ -72,6 +72,7 @@ T["cases"] = MiniTest.new_set({
       tmux.in_tmux = function() return false end
       cells.cell_size = function() return { w = 10, h = 20 } end
       vim.notify = function(msg) notes[#notes + 1] = msg end
+      require("inkmath.term.backend").reset() -- detection is memoized: forget what ran before the stubs
       config.setup({})
       vim.o.conceallevel, vim.o.concealcursor = 0, ""
       vim.o.termguicolors = true
@@ -99,6 +100,13 @@ T["cases"] = MiniTest.new_set({
       end
       if orig.preview then
         require("inkmath.view.cursor").preview, orig.preview = orig.preview, nil
+      end
+      if orig.backend then
+        local b = require("inkmath.term.backend")
+        b.get, b.why, b.detect, orig.backend = orig.backend.get, orig.backend.why, orig.backend.detect, nil
+      end
+      if orig.preview_text then
+        require("inkmath.view.cursor").preview_text, orig.preview_text = orig.preview_text, nil
       end
       config.setup({})
       core._reset_notified()
@@ -165,6 +173,7 @@ end
 
 T["cases"]["unsupported terminal does not attach"] = function()
   kitty.supported = function() return false end
+  config.setup({ preview = { text_fallback = false } }) -- with the text fallback on, it attaches text-only (own case below)
   local buf = setup_buf({ "a $x$ b" })
   eq(core.attach(buf, { sync = true }), false)
   vim.wait(200)
@@ -516,6 +525,46 @@ T["cases"]["warns once without termguicolors"] = function()
   vim.o.termguicolors = true
   local warns = vim.tbl_filter(function(m) return m:find("termguicolors", 1, true) ~= nil end, notes)
   eq(#warns, 1)
+end
+
+T["cases"]["text preview without a graphics protocol"] = function()
+  local backend = require("inkmath.term.backend")
+  local cursor = require("inkmath.view.cursor")
+  orig.backend = { get = backend.get, why = backend.why, detect = backend.detect }
+  orig.mode, orig.preview_text = core._mode, cursor.preview_text
+  backend.get = function() return nil end
+  backend.why = function() return "no supported terminal" end
+  backend.detect = function() return nil, "no supported terminal" end
+  core._mode = function() return "i" end
+  local shown = {}
+  cursor.preview_text = function(_, _, node) shown[#shown + 1] = node.src end
+  local buf = setup_buf({ "a $\\alpha^2$ b" })
+  eq(core.attach(buf, { sync = true }), true)
+  eq(#marks(buf), 0) -- no images
+  eq(#sent, 0)
+  vim.api.nvim_win_set_cursor(0, { 1, 5 })
+  vim.cmd("doautocmd CursorMovedI")
+  vim.wait(500, function() return #shown > 0 end)
+  eq(shown[1], "\\alpha^2")
+  -- switched off: inkmath stays detached
+  core.detach(buf)
+  config.setup({ preview = { text_fallback = false } })
+  eq(core.attach(buf, { sync = true }), false)
+end
+
+T["cases"]["text-only attach upgrades once a backend shows up"] = function()
+  -- slow DA1 reply (sixel): the first probe finds nothing, a late reply re-runs attach
+  local backend = require("inkmath.term.backend")
+  orig.backend = { get = backend.get, why = backend.why, detect = backend.detect }
+  backend.get = function() return nil end
+  backend.why = function() return "no supported terminal" end
+  local buf = setup_buf({ "a $x$ b" })
+  eq(core.attach(buf, { sync = true }), true)
+  eq(core.is_attached(buf), false) -- text preview only
+  backend.get, backend.why, backend.detect, orig.backend = orig.backend.get, orig.backend.why, orig.backend.detect, nil
+  backend.reset()
+  eq(core.attach(buf, { sync = true }), true)
+  eq(core.is_attached(buf), true) -- images now
 end
 
 T["cases"]["eviction keeps the preview image"] = function()
