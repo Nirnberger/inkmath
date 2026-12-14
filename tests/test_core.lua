@@ -72,6 +72,7 @@ T["cases"] = MiniTest.new_set({
       tmux.in_tmux = function() return false end
       cells.cell_size = function() return { w = 10, h = 20 } end
       vim.notify = function(msg) notes[#notes + 1] = msg end
+      require("inkmath.term.backend").reset() -- detection is memoized: forget what ran before the stubs
       config.setup({})
       vim.o.conceallevel, vim.o.concealcursor = 0, ""
       vim.o.termguicolors = true
@@ -172,6 +173,7 @@ end
 
 T["cases"]["unsupported terminal does not attach"] = function()
   kitty.supported = function() return false end
+  config.setup({ preview = { text_fallback = false } }) -- with the text fallback on, it attaches text-only (own case below)
   local buf = setup_buf({ "a $x$ b" })
   eq(core.attach(buf, { sync = true }), false)
   vim.wait(200)

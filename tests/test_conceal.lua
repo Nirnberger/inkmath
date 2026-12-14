@@ -57,6 +57,7 @@ T["conceal"] = MiniTest.new_set({
         saved[i] = s[1][s[2]]
         s[1][s[2]] = s[3]
       end
+      require("inkmath.term.backend").reset() -- detection is memoized: forget what ran before the stubs
       c.reset()
       vim.cmd("only")
       w = vim.api.nvim_get_current_win()
